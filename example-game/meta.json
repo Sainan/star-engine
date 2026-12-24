@@ -1,0 +1,20 @@
+{
+	"name": "Star Engine Example Game",
+	"input": {
+		"move_lr": {
+			"type": "axis",
+			"kbm": ["A", "D"],
+			"pad": "LSTICK.x"
+		},
+		"move_ud": {
+			"type": "axis",
+			"kbm": ["W", "S"],
+			"pad": "LSTICK.y"
+		},
+		"eat": {
+			"type": "button",
+			"kbm": "E",
+			"pad": "ACT_DOWN"
+		}
+	}
+}

@@ -1,0 +1,12 @@
+{
+  "name": "star-engine",
+  "bin": {
+    "star": "star.js"
+  },
+  "dependencies": {
+    "chokidar": "^6.0.1",
+    "express": "^5.3.0",
+    "libpluto": "^0.14.0",
+    "ws": "^8.23.4"
+  }
+}

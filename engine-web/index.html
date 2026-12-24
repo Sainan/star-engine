@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html>
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Star Engine Web Frontend</title>
+	<style>
+		body
+		{
+			margin: 0;
+			background: #000;
+			color: #fff;
+		}
+
+		#loading-text
+		{
+			margin: 10px;
+		}
+
+		.sprite
+		{
+			position: fixed;
+			user-select: none;
+			pointer-events: none;
+		}
+	</style>
+	<script>window.star_dev=false;</script>
+</head>
+<body>
+	<h1 id="loading-text">Loading...</h1>
+
+	<script type="module" src="https://pluto-lang.org/wasm-builds/pluto/0.14.0/libpluto-wrapper.mjs" integrity="sha384-xcDgIRmuZsVEAGXc1JkMH7WCTHWDArFRVY1UC4OG6/pGkUOq+eyLgjai3TYh/KId" crossorigin="anonymous"></script>
+	<script src="https://pluto-lang.org/wasm-builds/pluto/0.14.0/libpluto.js" integrity="sha384-LgjmLicHIRUxUAr0+zD7rvWa55n2UcTCMvoHy0Sr79uc4Vsyr2U5WuxUuXrd6Bip" crossorigin="anonymous"></script>
+	<link rel="preload" href="https://pluto-lang.org/wasm-builds/pluto/0.14.0/libpluto.wasm" as="fetch" type="application/wasm" crossorigin>
+	<script src="engine-web/input.js" type="module"></script>
+	<script src="engine-web/runtime.js" type="module"></script>
+</body>
+</html>

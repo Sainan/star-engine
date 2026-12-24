@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "star-engine": "file:.."
+  },
+  "scripts": {
+    "dev": "star dev",
+    "build": "star build"
+  }
+}

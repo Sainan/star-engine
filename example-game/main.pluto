@@ -1,0 +1,47 @@
+local apple = new_sprite("art/apple.png")
+local goo = new_sprite("art/goo.png") -- Don't @ me about my art
+
+local apple_x, apple_y = -32, -32
+local goo_x, goo_y = 0, 0
+
+local function is_box_touching_box(x1, y1, w1, h1, x2, y2, w2, h2)
+	return x1 + w1 >= x2 and x2 + w2 >= x1 and y1 + h1 >= y2 and y2 + h2 >= y1
+end
+
+local t = os.millis()
+repeat
+	local t2 = os.millis()
+	local td = (t2 - t) / 1000
+
+	local move_x = get_input_value("move_lr")
+	local move_y = get_input_value("move_ud")
+
+	local len = math.sqrt(move_x * move_x + move_y * move_y)
+	if len > 1 then
+		-- Make going diagonally as slow on keyboard as it is on controller
+		move_x = move_x / len
+		move_y = move_y / len
+	end
+	goo_x += move_x * 200 * td
+	goo_y += move_y * 200 * td
+	local width, height = viewport_size()
+	if goo_x < 0 then
+		goo_x += width
+	elseif goo_x + 32 > width then
+		goo_x -= width
+	end
+	if goo_y < 0 then
+		goo_y += height
+	elseif goo_y + 32 > height then
+		goo_y -= height
+	end
+	drawable_move_to(goo, goo_x, goo_y)
+
+	if apple_x < 0 or (get_input_value("eat") > 0.5 and is_box_touching_box(goo_x, goo_y, 32, 32, apple_x, apple_y, 32, 32)) then
+		apple_x = math.random(0, width - 32)
+		apple_y = math.random(0, height - 32)
+		drawable_move_to(apple, apple_x, apple_y)
+	end
+
+	t = t2
+until yield()
