@@ -1,6 +1,7 @@
 #include <iostream>
 
 #include <ACanvas.hpp>
+#include <DigitalKeyboard.hpp>
 #include <FileReader.hpp>
 #include <os.hpp>
 #include <RenderTarget.hpp>
@@ -21,8 +22,8 @@ struct Drawable
 	};
 
 	const lua_Integer id;
-	unsigned int x = 0;
-	unsigned int y = 0;
+	lua_Number x = 0;
+	lua_Number y = 0;
 	const Type type;
 
 	Drawable(Type type) noexcept
@@ -48,6 +49,20 @@ struct Sprite : public Drawable
 static std::vector<soup::UniquePtr<Drawable>> drawables{};
 static bool need_redraw = false;
 
+static Drawable* drawable_by_id(lua_Integer id)
+{
+	for (const auto& d : drawables)
+	{
+		if (d->id == id)
+		{
+			return d.get();
+		}
+	}
+	return nullptr;
+}
+
+static DigitalKeyboard kbd;
+
 int main()
 {
 	std::filesystem::current_path("example-game"); // TODO
@@ -66,9 +81,9 @@ int main()
 		auto path = lua_tostring(L, -1);
 		const auto& d = drawables.emplace_back(soup::make_unique<Sprite>(path));
 		lua_pushinteger(L, d->id);
-		std::cout << "new_sprite: loaded " << path << ": " << static_cast<Sprite*>(d.get())->c.width << "x" << static_cast<Sprite*>(d.get())->c.height << " pixels\n";
+		//std::cout << "new_sprite: loaded " << path << ": " << static_cast<Sprite*>(d.get())->c.width << "x" << static_cast<Sprite*>(d.get())->c.height << " pixels\n";
 		need_redraw = true;
-		return 0;
+		return 1;
 	});
 	/*lua_register(L, "new_text", [](lua_State* L)
 	{
@@ -77,12 +92,32 @@ int main()
 	});*/
 	lua_register(L, "drawable_move", [](lua_State* L)
 	{
-		// TODO
+		if (auto d = drawable_by_id(luaL_checkinteger(L, 1)))
+		{
+			const auto x = luaL_checknumber(L, 2);
+			const auto y = luaL_checknumber(L, 3);
+			if (x || y)
+			{
+				d->x += x;
+				d->y += y;
+				need_redraw = true;
+			}
+		}
 		return 0;
 	});
 	lua_register(L, "drawable_move_to", [](lua_State* L)
 	{
-		// TODO
+		if (auto d = drawable_by_id(luaL_checkinteger(L, 1)))
+		{
+			const auto x = luaL_checknumber(L, 2);
+			const auto y = luaL_checknumber(L, 3);
+			if (x != d->x || y != d->y)
+			{
+				d->x = x;
+				d->y = y;
+				need_redraw = true;
+			}
+		}
 		return 0;
 	});
 	lua_register(L, "drawable_set_z", [](lua_State* L)
@@ -92,12 +127,20 @@ int main()
 	});
 	lua_register(L, "delete_drawable", [](lua_State* L)
 	{
-		// TODO
+		const auto id = luaL_checkinteger(L, 1);
+		for (auto it = drawables.begin(); it != drawables.end(); ++it)
+		{
+			if ((*it)->id == id)
+			{
+				drawables.erase(it);
+				break;
+			}
+		}
 		return 0;
 	});
 	lua_register(L, "get_input_value", [](lua_State* L)
 	{
-		lua_pushnumber(L, 0); // TODO
+		lua_pushnumber(L, kbd.keys[KEY_A] ? 1.0 : 0.0); // TODO
 		return 1;
 	});
 
@@ -116,13 +159,15 @@ int main()
 		{
 			if (d->type == Drawable::kSprite)
 			{
-				rt.drawCanvas(d->x, d->y, static_cast<Sprite*>(d.get())->c);
+				rt.drawCanvas(static_cast<unsigned int>(d->x), static_cast<unsigned int>(d->y), static_cast<Sprite*>(d.get())->c);
 			}
 		}
 	});
 	//w.runMessageLoop();
 	while (w.tickMessages())
 	{
+		kbd.update();
+
 		int nres;
 		if (lua_resume(coro, L, 0, &nres) != LUA_YIELD)
 		{
@@ -132,7 +177,7 @@ int main()
 		if (need_redraw)
 		{
 			need_redraw = false;
-			std::cout << "redrawing\n";
+			//std::cout << "redrawing\n";
 			w.redraw();
 			if (!w.tickMessages())
 			{
