@@ -1,6 +1,6 @@
 #include <iostream>
 
-#include <Canvas.hpp>
+#include <ACanvas.hpp>
 #include <FileReader.hpp>
 #include <os.hpp>
 #include <RenderTarget.hpp>
@@ -35,13 +35,13 @@ struct Drawable
 
 struct Sprite : public Drawable
 {
-	Canvas c;
+	ACanvas c;
 
 	Sprite(const std::string& path)
 		: Drawable(kSprite)
 	{
 		FileReader fr(path);
-		c = Canvas::fromPng(fr);
+		c = ACanvas::fromPng(fr);
 	}
 };
 
@@ -64,7 +64,7 @@ int main()
 	lua_register(L, "new_sprite", [](lua_State* L)
 	{
 		auto path = lua_tostring(L, -1);
-		const auto& d = drawables.emplace_back(soup::make_unique<Sprite>(path)); // TODO: Need to handle transparency
+		const auto& d = drawables.emplace_back(soup::make_unique<Sprite>(path));
 		lua_pushinteger(L, d->id);
 		std::cout << "new_sprite: loaded " << path << ": " << static_cast<Sprite*>(d.get())->c.width << "x" << static_cast<Sprite*>(d.get())->c.height << " pixels\n";
 		need_redraw = true;
