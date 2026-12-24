@@ -3,7 +3,7 @@ libpluto.mod.FS.mkdir("engine-web");
 libpluto.mod.FS.mkdir("game");
 const tmpint = libpluto.malloc(4);
 let L;
-//let interval;
+let interval;
 
 async function fetch_to_emscripten(path)
 {
@@ -138,15 +138,16 @@ window.start_game = async function()
 				break;
 			}
 		}
-		requestAnimationFrame(tick);
+		interval = requestAnimationFrame(tick);
 	};
 	//interval = setInterval(tick, 1000 / 60);
-	requestAnimationFrame(tick);
+	interval = requestAnimationFrame(tick);
 };
 
 window.stop_game = function()
 {
 	//clearInterval(interval);
+	cancelAnimationFrame(interval);
 	libpluto.lua_close(L);
 	document.querySelectorAll(".sprite").forEach(elm => { elm.parentNode.removeChild(elm); });
 };
