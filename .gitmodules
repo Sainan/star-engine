@@ -1,0 +1,6 @@
+[submodule "engine-win/Soup"]
+	path = engine-win/Soup
+	url = https://github.com/calamity-inc/Soup
+[submodule "engine-win/Pluto"]
+	path = engine-win/Pluto
+	url = https://github.com/PlutoLang/Pluto
