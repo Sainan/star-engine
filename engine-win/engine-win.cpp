@@ -6,6 +6,7 @@
 #include <FileReader.hpp>
 #include <hwGamepad.hpp>
 #include <json.hpp>
+#include <main.hpp>
 #include <os.hpp>
 #include <RenderTarget.hpp>
 #include <string.hpp>
@@ -87,6 +88,7 @@ static std::unordered_map<std::string, NamedInput> input_spec;
 static DigitalKeyboard kbd;
 static hwGamepad pad;
 static hwGamepad::Status padstat;
+static bool ignore_input = false;
 
 static lua_Number pad_analogue_fix(float fval)
 {
@@ -97,28 +99,31 @@ static lua_Number pad_analogue_fix(float fval)
 
 static lua_Number get_input_value(const std::string& name)
 {
-	const auto e = input_spec.find(name);
-	SOUP_ASSERT(e != input_spec.end());
-	if (e->second.type == NamedInput::kAxis)
+	if (!ignore_input)
 	{
-		const bool left_pressed = kbd.keys[e->second.kbm];
-		const bool right_pressed = kbd.keys[e->second.kbm2];
-		if (left_pressed != right_pressed)
+		const auto e = input_spec.find(name);
+		SOUP_ASSERT(e != input_spec.end());
+		if (e->second.type == NamedInput::kAxis)
 		{
-			return left_pressed ? -1.0 : 1.0;
+			const bool left_pressed = kbd.keys[e->second.kbm];
+			const bool right_pressed = kbd.keys[e->second.kbm2];
+			if (left_pressed != right_pressed)
+			{
+				return left_pressed ? -1.0 : 1.0;
+			}
+			if (!pad.disconnected)
+			{
+				return pad_analogue_fix(padstat.*e->second.pad_axis);
+			}
 		}
-		if (!pad.disconnected)
+		else
 		{
-			return pad_analogue_fix(padstat.*e->second.pad_axis);
-		}
-	}
-	else
-	{
-		if (kbd.keys[e->second.kbm]
-			|| (!pad.disconnected && padstat.buttons[e->second.pad_btn])
-			)
-		{
-			return 1.0;
+			if (kbd.keys[e->second.kbm]
+				|| (!pad.disconnected && padstat.buttons[e->second.pad_btn])
+				)
+			{
+				return 1.0;
+			}
 		}
 	}
 	return 0.0;
@@ -126,10 +131,8 @@ static lua_Number get_input_value(const std::string& name)
 
 static Window w;
 
-int main()
+int entry(std::vector<std::string>&& args, bool)
 {
-	std::filesystem::current_path("example-game"); // TODO
-
 	auto L = luaL_newstate();
 	luaL_openlibs(L);
 	luaL_dostring(L, "yield = coroutine.yield");
@@ -339,6 +342,7 @@ int main()
 				pad = std::move(all[0]);
 			}
 		}
+		ignore_input = (Window::getFocused().h != w.h);
 
 		int nres;
 		if (lua_resume(coro, L, 0, &nres) != LUA_YIELD)
@@ -360,3 +364,5 @@ int main()
 	}
 	return 0;
 }
+
+SOUP_MAIN_GUI(entry);

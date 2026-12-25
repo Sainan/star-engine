@@ -5,41 +5,67 @@ const path = require("node:path");
 
 if (process.argv[2] == "dev") {
 	const chokidar = require("chokidar");
-	const express = require("express");
-	const { WebSocketServer, WebSocket } = require("ws");
 
-	const app = express();
-
-	app.get("/", (req, res) => {
-		res.end(fs.readFileSync(path.join(__dirname, "engine-web/index.html"), "utf-8").split("star_dev=false").join("star_dev=true"));
-	});
-
-	app.get("/engine-web/:file", (req, res) => {
-		res.sendFile("engine-web/" + req.params.file, { root: __dirname });
-	});
-
-	app.use("/game", (req, res) => {
-		res.sendFile(req.path.substring(1), { root: process.cwd() });
-	});
-
-	const server = app.listen(8080, () => {
-		console.log("Web frontend for development is now available at http://localhost:8080");
-	});
-
-	const wss = new WebSocketServer({ server, path: "/ws" });
-
-	chokidar.watch(process.cwd(), {
-		ignoreInitial: true,
-		ignored: (file) => /(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(path.relative(process.cwd(), file)),
-		awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 20 },
-	}).on("change", changedFile => {
-		for (const client of wss.clients) {
-			if (client.readyState === WebSocket.OPEN) {
-				client.send(changedFile);
-			}
+	if (process.argv[3] == "--win") {
+		if (!fs.existsSync(path.join(__dirname, "engine-win/engine-win.exe"))) {
+			console.error(`Please run 'sun' in ${path.join(__dirname, "engine-win")} to compile the executable. Don't have sun? https://github.com/calamity-inc/Sun`);
+			process.exit(1);
 		}
-	});
+
+		const { spawn } = require("node:child_process");
+
+		let proc = spawn(path.join(__dirname, "engine-win/engine-win.exe"));
+
+		chokidar.watch(process.cwd(), {
+			ignoreInitial: true,
+			ignored: (file) => /(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(path.relative(process.cwd(), file)),
+			awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 20 },
+		}).on("change", changedFile => {
+			console.log(`${changedFile} was modified, restarting game`);
+			proc.once("exit", () => {
+				proc = spawn(path.join(__dirname, "engine-win/engine-win.exe"));
+			});
+			proc.kill();
+		});
+	} else {
+		const express = require("express");
+		const { WebSocketServer, WebSocket } = require("ws");
+
+		const app = express();
+
+		app.get("/", (req, res) => {
+			res.end(fs.readFileSync(path.join(__dirname, "engine-web/index.html"), "utf-8").split("star_dev=false").join("star_dev=true"));
+		});
+
+		app.get("/engine-web/:file", (req, res) => {
+			res.sendFile("engine-web/" + req.params.file, { root: __dirname });
+		});
+
+		app.use("/game", (req, res) => {
+			res.sendFile(req.path.substring(1), { root: process.cwd() });
+		});
+
+		const server = app.listen(8080, () => {
+			console.log("Web frontend for development is now available at http://localhost:8080");
+		});
+
+		const wss = new WebSocketServer({ server, path: "/ws" });
+
+		chokidar.watch(process.cwd(), {
+			ignoreInitial: true,
+			ignored: (file) => /(^|[\\/])(node_modules|\.git)([\\/]|$)/.test(path.relative(process.cwd(), file)),
+			awaitWriteFinish: { stabilityThreshold: 100, pollInterval: 20 },
+		}).on("change", changedFile => {
+			for (const client of wss.clients) {
+				if (client.readyState === WebSocket.OPEN) {
+					client.send(changedFile);
+				}
+			}
+		});
+	}
 } else if (process.argv[2] == "build") {
+	// TODO: --win
+
 	(async () => {
 		const { mod, LUA_OK, luaL_newstate, luaL_openlibs, luaL_loadstring, luaL_loadfile, lua_pushboolean, lua_pcall, lua_tostring, lua_close } = await import("libpluto");
 
@@ -111,5 +137,5 @@ if (process.argv[2] == "dev") {
 }
 else
 {
-	console.log("Syntax: star [dev|build]");
+	console.log("Syntax: star [dev|build] [--win]");
 }
