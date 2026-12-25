@@ -100,6 +100,8 @@ static lua_Number get_input_value(const std::string& name)
 	return 0.0;
 }
 
+static Window w;
+
 int main()
 {
 	std::filesystem::current_path("example-game"); // TODO
@@ -107,12 +109,13 @@ int main()
 	auto L = luaL_newstate();
 	luaL_openlibs(L);
 	luaL_dostring(L, "yield = coroutine.yield");
-	lua_register(L, "viewport_size", [](lua_State* L)
+	lua_register(L, "viewport_size", ([](lua_State* L)
 	{
-		lua_pushinteger(L, 1920);
-		lua_pushinteger(L, 1080);
+		const auto [width, height] = w.getSize();
+		lua_pushinteger(L, width);
+		lua_pushinteger(L, height);
 		return 2;
-	});
+	}));
 	lua_register(L, "new_sprite", [](lua_State* L)
 	{
 		auto path = lua_tostring(L, -1);
@@ -234,8 +237,16 @@ int main()
 		return 1;
 	}
 
-	auto w = Window::create(std::move(name), 1920, 1080);
+	unsigned int width = 1920;
+	unsigned int height = 1080;
+	if (MONITORINFO mi = { sizeof(mi) }; GetMonitorInfo(MonitorFromPoint(POINT{ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &mi))
+	{
+		width = mi.rcMonitor.right  - mi.rcMonitor.left;
+		height = mi.rcMonitor.bottom - mi.rcMonitor.top;
+	}
+	w = Window::create(std::move(name), width, height);
 	name.clear(); name.shrink_to_fit();
+	w.setResizable(true);
 	w.setDrawFunc([](Window, RenderTarget& rt)
 	{
 		for (const auto& d : drawables)
@@ -246,8 +257,7 @@ int main()
 			}
 		}
 	});
-	//w.runMessageLoop();
-	while (w.tickMessages())
+	while (Window::tickMessages())
 	{
 		kbd.update();
 
@@ -262,7 +272,7 @@ int main()
 			need_redraw = false;
 			//std::cout << "redrawing\n";
 			w.redraw();
-			if (!w.tickMessages())
+			if (!Window::tickMessages())
 			{
 				break;
 			}
