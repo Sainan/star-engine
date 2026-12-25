@@ -198,10 +198,10 @@ int main()
 
 	auto pjMeta = json::decode(string::fromFile("meta.json"));
 	auto& jMeta = pjMeta->asObj();
-	std::string name = "Star Engine Web Frontend";
+	const char* name = "Star Engine Web Frontend";
 	if (auto pjName = jMeta.find("name"))
 	{
-		name = pjName->asStr();
+		name = pjName->asStr().value.c_str();
 	}
 	if (auto pjInput = jMeta.find("input"))
 	{
@@ -228,10 +228,14 @@ int main()
 			}
 		}
 	}
+	const char* entrypoint = "main.pluto";
+	if (auto pjEntrypoint = jMeta.find("entrypoint"))
+	{
+		entrypoint = pjEntrypoint->asStr().value.c_str();
+	}
 
-	// TODO: initial_scripts, entrypoint
 	const auto coro = lua_newthread(L);
-	if (luaL_loadfile(coro, "main.pluto") != LUA_OK)
+	if (luaL_loadfile(coro, entrypoint) != LUA_OK)
 	{
 		std::cout << lua_tostring(L, -1);
 		return 1;
@@ -244,8 +248,7 @@ int main()
 		width = mi.rcMonitor.right  - mi.rcMonitor.left;
 		height = mi.rcMonitor.bottom - mi.rcMonitor.top;
 	}
-	w = Window::create(std::move(name), width, height);
-	name.clear(); name.shrink_to_fit();
+	w = Window::create(name, width, height);
 	w.setResizable(true);
 	w.setDrawFunc([](Window, RenderTarget& rt)
 	{
@@ -257,6 +260,7 @@ int main()
 			}
 		}
 	});
+	pjMeta.reset(); // no longer need 'jMeta', 'name' or 'entrypoint'; release underlying allocations
 	while (Window::tickMessages())
 	{
 		kbd.update();
