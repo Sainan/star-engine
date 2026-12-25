@@ -24,6 +24,7 @@ struct Drawable
 	const lua_Integer id;
 	lua_Number x = 0;
 	lua_Number y = 0;
+	uint32_t z = 0;
 	const Type type;
 
 	Drawable(Type type) noexcept
@@ -122,7 +123,19 @@ int main()
 	});
 	lua_register(L, "drawable_set_z", [](lua_State* L)
 	{
-		// TODO
+		if (auto d = drawable_by_id(luaL_checkinteger(L, 1)))
+		{
+			const uint32_t z = luaL_checkinteger(L, 2);
+			if (z != d->z)
+			{
+				d->z = z;
+				std::sort(drawables.begin(), drawables.end(), [](const soup::UniquePtr<Drawable>& a, const soup::UniquePtr<Drawable>& b)
+				{
+					return (a->z != b->z) ? (a->z < b->z) : (a->id < b->id);
+				});
+				need_redraw = true;
+			}
+		}
 		return 0;
 	});
 	lua_register(L, "delete_drawable", [](lua_State* L)
