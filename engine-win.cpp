@@ -4,6 +4,7 @@
 #include <ACanvas.hpp>
 #include <DigitalKeyboard.hpp>
 #include <FileReader.hpp>
+#include <hwGamepad.hpp>
 #include <json.hpp>
 #include <os.hpp>
 #include <RenderTarget.hpp>
@@ -76,26 +77,49 @@ struct NamedInput
 	Type type;
 	soup::Key kbm = soup::KEY_NONE;
 	soup::Key kbm2 = soup::KEY_NONE; // for kAxis
-	// TODO: Gamepad support
+	union
+	{
+		float hwGamepad::Status::* pad_axis = nullptr;
+		uint8_t pad_btn;
+	};
 };
 static std::unordered_map<std::string, NamedInput> input_spec;
 static DigitalKeyboard kbd;
+static hwGamepad pad;
+static hwGamepad::Status padstat;
+
+static lua_Number pad_analogue_fix(float fval)
+{
+	auto val = (static_cast<lua_Number>(fval) - 0.5) * 2.0; // 0.0f..1.0f -> -1.0..1.0
+	if (std::abs(val) < 0.05) { val = 0.0; } // Deadzone
+	return val;
+}
 
 static lua_Number get_input_value(const std::string& name)
 {
-	if (auto e = input_spec.find(name); e != input_spec.end())
+	const auto e = input_spec.find(name);
+	SOUP_ASSERT(e != input_spec.end());
+	if (e->second.type == NamedInput::kAxis)
 	{
-		if (e->second.type == NamedInput::kAxis)
+		const bool left_pressed = kbd.keys[e->second.kbm];
+		const bool right_pressed = kbd.keys[e->second.kbm2];
+		if (left_pressed != right_pressed)
 		{
-			const bool left_pressed = kbd.keys[e->second.kbm];
-			const bool right_pressed = kbd.keys[e->second.kbm2];
-			if (left_pressed != right_pressed)
-			{
-				return left_pressed ? -1.0 : 1.0;
-			}
-			return 0.0;
+			return left_pressed ? -1.0 : 1.0;
 		}
-		return kbd.keys[e->second.kbm] ? 1.0 : 0.0;
+		if (!pad.disconnected)
+		{
+			return pad_analogue_fix(padstat.*e->second.pad_axis);
+		}
+	}
+	else
+	{
+		if (kbd.keys[e->second.kbm]
+			|| (!pad.disconnected && padstat.buttons[e->second.pad_btn])
+			)
+		{
+			return 1.0;
+		}
 	}
 	return 0.0;
 }
@@ -219,12 +243,47 @@ int main()
 				ni.kbm2 = string_to_soup_key(jKbm2.data(), jKbm2.size());
 				SOUP_ASSERT(ni.kbm != soup::KEY_NONE);
 				SOUP_ASSERT(ni.kbm2 != soup::KEY_NONE);
+				auto& jPad = e.second->asObj().at("pad").asStr();
+				if (jPad == "LSTICK.x")
+				{
+					ni.pad_axis = &hwGamepad::Status::left_stick_x;
+				}
+				else if (jPad == "LSTICK.y")
+				{
+					ni.pad_axis = &hwGamepad::Status::left_stick_y;
+				}
+				else if (jPad == "RSTICK.x")
+				{
+					ni.pad_axis = &hwGamepad::Status::right_stick_x;
+				}
+				else if (jPad == "RSTICK.y")
+				{
+					ni.pad_axis = &hwGamepad::Status::right_stick_y;
+				}
+				// Analogue triggers omitted because not all gamepads have them and the web gamepad standard doesn't have a way to query them
 			}
 			else
 			{
 				auto& jKbm = e.second->asObj().at("kbm").asStr();
 				ni.kbm = string_to_soup_key(jKbm.data(), jKbm.size());
 				SOUP_ASSERT(ni.kbm != soup::KEY_NONE);
+				auto& jPad = e.second->asObj().at("pad").asStr();
+				if (jPad == "ACT_DOWN")
+				{
+					ni.pad_btn = soup::BTN_ACT_DOWN;
+				}
+				else if (jPad == "ACT_RIGHT")
+				{
+					ni.pad_btn = soup::BTN_ACT_RIGHT;
+				}
+				else if (jPad == "ACT_LEFT")
+				{
+					ni.pad_btn = soup::BTN_ACT_LEFT;
+				}
+				else if (jPad == "ACT_UP")
+				{
+					ni.pad_btn = soup::BTN_ACT_UP;
+				}
 			}
 		}
 	}
@@ -261,9 +320,25 @@ int main()
 		}
 	});
 	pjMeta.reset(); // no longer need 'jMeta', 'name' or 'entrypoint'; release underlying allocations
+	pad.disconnected = true;
 	while (Window::tickMessages())
 	{
 		kbd.update();
+		if (!pad.disconnected)
+		{
+			if (pad.hasStatusUpdate())
+			{
+				padstat = pad.receiveStatus();
+			}
+		}
+		else
+		{
+			auto all = hwGamepad::getAll(true);
+			if (!all.empty())
+			{
+				pad = std::move(all[0]);
+			}
+		}
 
 		int nres;
 		if (lua_resume(coro, L, 0, &nres) != LUA_YIELD)
