@@ -23,14 +23,19 @@ function json_parse_without_erroring_for_stupid_reasons(text)
 window.start_game = async function()
 {
 	window.game_meta = json_parse_without_erroring_for_stupid_reasons(await (await fetch("game/meta.json")).text());
+	if (window.game_meta.name) {
+		document.querySelector("title").textContent = window.game_meta.name;
+	}
+	window.game_meta.entrypoint ??= "main.pluto";
+	window.game_meta.initial_scripts ??= [window.game_meta.entrypoint];
+	window.game_meta.input ??= {};
+
 	L = libpluto.luaL_newstate();
 	libpluto.luaL_openlibs(L);
 	const promises = [
 		//fetch_to_emscripten("engine-web/rasterfont.pluto"),
 		fetch_to_emscripten("engine-web/api.pluto"),
 	];
-	window.game_meta.entrypoint ??= "main.pluto";
-	window.game_meta.initial_scripts ??= [window.game_meta.entrypoint];
 	window.game_meta.initial_scripts.forEach(name => {
 		promises.push(fetch_to_emscripten(`game/${name}`));
 	});

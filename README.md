@@ -1,3 +1,52 @@
 # Star Engine
 
 Write 2D games using Pluto.
+
+## Game project files
+
+### package.json
+
+First, star-engine is declared as a dependency, with a relative path, e.g.:
+
+```json
+{
+  "dependencies": {
+    "star-engine": "file:.."
+  }
+}
+```
+
+Then, to use `npm run dev` and `npm run build` to invoke star, we have the following scripts:
+
+```json
+{
+  // ...
+  "scripts": {
+    "dev": "star dev",
+    "build": "star build"
+  }
+}
+```
+
+### meta.json
+
+This file is required for game metadata, although all fields in it are optional:
+
+- `name`
+- `loading_text` (only used by the web frontend and only in the build/not in dev)
+- `initial_scripts` — Pluto scripts loaded into the environment (defaults to \[entrypoint\])
+- `entrypoint` — the Pluto script that will be invoked to start the game (defaults to main.pluto)
+- `input` — an object with input names as keys and typed objects as values
+  - if `"type"` is `"axis"`: field `"kbm"` is an array of 2 strings for keys to press for -1 and +1 respectively. field `"pad"` is a single string with e.g. `LSTICK.x` for left to right on the left joystick.
+  - if `"type"` is `"button"`: field `"kbm"` is a string with the key to press. field `"pad"` is a string with the button to press, e.g. `ACT_DOWN` for the south action button (A for generics, B for Nintendo, X for Sony)
+
+## Pluto API
+
+- `yield: () -> ()`
+- `viewport_size: () -> (width, height)`
+- `new_sprite: (path) -> (drawable_id)`
+- `drawable_move: (drawable_id, xd, yd) -> ()`
+- `drawable_move_to: (drawable_id, x, y) -> ()`
+- `drawable_set_z: (drawable_id, z) -> ()`
+- `delete_drawable: (drawable_id) -> ()`
+- `get_input_value: (name) -> ()`
