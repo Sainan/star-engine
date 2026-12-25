@@ -1,7 +1,7 @@
 local apple = new_sprite("art/apple.png")
 local goo = new_sprite("art/goo.png") -- Don't @ me about my art
 
-local apple_x, apple_y = -32, -32
+local apple_x, apple_y = math.maxinteger, math.maxinteger
 local goo_x, goo_y = 0, 0
 
 local function is_box_touching_box(x1, y1, w1, h1, x2, y2, w2, h2)
@@ -37,7 +37,7 @@ repeat
 	end
 	drawable_move_to(goo, goo_x, goo_y)
 
-	if apple_x < 0 or (get_input_value("eat") > 0.5 and is_box_touching_box(goo_x, goo_y, 32, 32, apple_x, apple_y, 32, 32)) then
+	if apple_x >= width or apple_y >= height or (get_input_value("eat") > 0.5 and is_box_touching_box(goo_x, goo_y, 32, 32, apple_x, apple_y, 32, 32)) then
 		apple_x = math.random(0, width - 32)
 		apple_y = math.random(0, height - 32)
 		drawable_move_to(apple, apple_x, apple_y)
