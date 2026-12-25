@@ -1,10 +1,13 @@
 #include <iostream>
+#include <unordered_map>
 
 #include <ACanvas.hpp>
 #include <DigitalKeyboard.hpp>
 #include <FileReader.hpp>
+#include <json.hpp>
 #include <os.hpp>
 #include <RenderTarget.hpp>
+#include <string.hpp>
 #include <UniquePtr.hpp>
 #include <Window.hpp>
 
@@ -62,7 +65,40 @@ static Drawable* drawable_by_id(lua_Integer id)
 	return nullptr;
 }
 
+struct NamedInput
+{
+	enum Type : uint8_t
+	{
+		kAxis,
+		kButton
+	};
+
+	Type type;
+	soup::Key kbm = soup::KEY_NONE;
+	soup::Key kbm2 = soup::KEY_NONE; // for kAxis
+	// TODO: Gamepad support
+};
+static std::unordered_map<std::string, NamedInput> input_spec;
 static DigitalKeyboard kbd;
+
+static lua_Number get_input_value(const std::string& name)
+{
+	if (auto e = input_spec.find(name); e != input_spec.end())
+	{
+		if (e->second.type == NamedInput::kAxis)
+		{
+			const bool left_pressed = kbd.keys[e->second.kbm];
+			const bool right_pressed = kbd.keys[e->second.kbm2];
+			if (left_pressed != right_pressed)
+			{
+				return left_pressed ? -1.0 : 1.0;
+			}
+			return 0.0;
+		}
+		return kbd.keys[e->second.kbm] ? 1.0 : 0.0;
+	}
+	return 0.0;
+}
 
 int main()
 {
@@ -153,11 +189,44 @@ int main()
 	});
 	lua_register(L, "get_input_value", [](lua_State* L)
 	{
-		lua_pushnumber(L, kbd.keys[KEY_A] ? 1.0 : 0.0); // TODO
+		lua_pushnumber(L, get_input_value(pluto_checkstring(L, 1)));
 		return 1;
 	});
 
-	// TODO: meta.json
+	auto pjMeta = json::decode(string::fromFile("meta.json"));
+	auto& jMeta = pjMeta->asObj();
+	std::string name = "Star Engine Web Frontend";
+	if (auto pjName = jMeta.find("name"))
+	{
+		name = pjName->asStr();
+	}
+	if (auto pjInput = jMeta.find("input"))
+	{
+		auto& jInput = pjInput->asObj();
+		for (auto& e : jInput)
+		{
+			NamedInput& ni = input_spec.emplace(e.first->asStr(), NamedInput{
+				e.second->asObj().at("type").asStr() == "axis" ? NamedInput::kAxis : NamedInput::kButton
+			}).first->second;
+			if (ni.type == NamedInput::kAxis)
+			{
+				auto& jKbm = e.second->asObj().at("kbm").asArr().at(0).asStr();
+				auto& jKbm2 = e.second->asObj().at("kbm").asArr().at(1).asStr();
+				ni.kbm = string_to_soup_key(jKbm.data(), jKbm.size());
+				ni.kbm2 = string_to_soup_key(jKbm2.data(), jKbm2.size());
+				SOUP_ASSERT(ni.kbm != soup::KEY_NONE);
+				SOUP_ASSERT(ni.kbm2 != soup::KEY_NONE);
+			}
+			else
+			{
+				auto& jKbm = e.second->asObj().at("kbm").asStr();
+				ni.kbm = string_to_soup_key(jKbm.data(), jKbm.size());
+				SOUP_ASSERT(ni.kbm != soup::KEY_NONE);
+			}
+		}
+	}
+
+	// TODO: initial_scripts, entrypoint
 	const auto coro = lua_newthread(L);
 	if (luaL_loadfile(coro, "main.pluto") != LUA_OK)
 	{
@@ -165,7 +234,8 @@ int main()
 		return 1;
 	}
 
-	auto w = Window::create("Star Engine Windows Frontend", 1920, 1080);
+	auto w = Window::create(std::move(name), 1920, 1080);
+	name.clear(); name.shrink_to_fit();
 	w.setDrawFunc([](Window, RenderTarget& rt)
 	{
 		for (const auto& d : drawables)
