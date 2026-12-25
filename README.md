@@ -2,6 +2,11 @@
 
 Write 2D games using Pluto.
 
+## Features
+
+- Develop and publish on the web and on Windows
+- Keyboard & gamepad input
+
 ## Game project files
 
 ### package.json
@@ -16,14 +21,16 @@ First, star-engine is declared as a dependency, with a relative path, e.g.:
 }
 ```
 
-Then, to use `npm run dev` and `npm run build` to invoke star, we have the following scripts:
+Then, with the following scripts, we can invoke star with `npm run dev`, etc.
 
 ```json
 {
   // ...
   "scripts": {
     "dev": "star dev",
-    "build": "star build"
+    "dev:win": "star dev --win",
+    "build": "star build",
+    "build:win": "star build --win"
   }
 }
 ```

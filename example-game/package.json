@@ -4,6 +4,8 @@
   },
   "scripts": {
     "dev": "star dev",
-    "build": "star build"
+    "dev:win": "star dev --win",
+    "build": "star build",
+    "build:win": "star build --win"
   }
 }

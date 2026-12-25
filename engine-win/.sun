@@ -1,0 +1,4 @@
++*.cpp
+require Soup/soup
+require Pluto/src
+arg -O3

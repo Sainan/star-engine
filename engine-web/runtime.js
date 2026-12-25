@@ -27,7 +27,7 @@ window.start_game = async function()
 		document.querySelector("title").textContent = window.game_meta.name;
 	}
 	window.game_meta.entrypoint ??= "main.pluto";
-	window.game_meta.initial_scripts ??= [window.game_meta.entrypoint];
+	window.game_meta.initial_scripts ??= [];
 	window.game_meta.input ??= {};
 
 	L = libpluto.luaL_newstate();
@@ -36,6 +36,9 @@ window.start_game = async function()
 		//fetch_to_emscripten("engine-web/rasterfont.pluto"),
 		fetch_to_emscripten("engine-web/api.pluto"),
 	];
+	if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint)) {
+		window.game_meta.initial_scripts.push(window.game_meta.entrypoint);
+	}
 	window.game_meta.initial_scripts.forEach(name => {
 		promises.push(fetch_to_emscripten(`game/${name}`));
 	});

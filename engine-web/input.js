@@ -12,6 +12,8 @@ const padButtons = {
 const padAxes = {
 	"LSTICK.x": 0,
 	"LSTICK.y": 1,
+	"RSTICK.x": 2,
+	"RSTICK.y": 3,
 };
 
 window.get_input_value = function(name)
