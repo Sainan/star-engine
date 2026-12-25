@@ -16,5 +16,6 @@
 			"kbm": "E",
 			"pad": "ACT_DOWN"
 		}
-	}
+	},
+	"strings_folder": "lang"
 }
