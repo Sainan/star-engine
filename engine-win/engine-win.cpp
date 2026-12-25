@@ -133,6 +133,11 @@ static Window w;
 
 int entry(std::vector<std::string>&& args, bool)
 {
+	if (!std::filesystem::is_regular_file("meta.json"))
+	{
+		std::filesystem::current_path("game");
+	}
+
 	auto L = luaL_newstate();
 	luaL_openlibs(L);
 	luaL_dostring(L, "yield = coroutine.yield");
