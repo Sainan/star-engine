@@ -20,6 +20,40 @@ function json_parse_without_erroring_for_stupid_reasons(text)
 	return JSON.parse(text);
 }
 
+function best_language_match(haystack, needle)
+{
+	// Direct match (e.g., en -> en)
+	if (haystack.includes(needle))
+	{
+		return needle;
+	}
+
+	// Match base language (e.g., en-GB -> en)
+	const base = needle.slice(0, 2);
+	if (haystack.includes(base))
+	{
+		return base;
+	}
+
+	// Try for "en"
+	if (needle != "en" && haystack.includes("en"))
+	{
+		return "en";
+	}
+
+	// I give up
+	return haystack[0];
+}
+
+function makeColourFilter(colour)
+{
+	const red = colour >> 16;
+	const green = (colour >> 8) & 0xff;
+	const blue = colour & 0xff;
+	const svg = `<svg xmlns="http://www.w3.org/2000/svg"><filter id="a"><feColorMatrix color-interpolation-filters="sRGB" in="SourceGraphic" type="matrix" values="${red / 255} 0 0 0 0 0 ${green / 255} 0 0 0 0 0 ${blue / 255} 0 0 0 0 0 1 0" /></filter></svg>`;
+	return "url('data:image/svg+xml," + svg + "#a')";
+}
+
 window.start_game = async function()
 {
 	window.game_meta = json_parse_without_erroring_for_stupid_reasons(await (await fetch("game/meta.json")).text());
@@ -36,17 +70,25 @@ window.start_game = async function()
 		//fetch_to_emscripten("engine-web/rasterfont.pluto"),
 		fetch_to_emscripten("engine-web/api.pluto"),
 	];
-	if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint)) {
+	if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint))
+	{
 		window.game_meta.initial_scripts.push(window.game_meta.entrypoint);
 	}
 	window.game_meta.initial_scripts.forEach(name => {
 		promises.push(fetch_to_emscripten(`game/${name}`));
 	});
+	if (window.game_meta.lang_options)
+	{
+		window.game_lang = best_language_match(window.game_meta.lang_options, navigator.language);
+		promises.push(fetch(`generated/${window.game_lang}.json`).then(res => res.json()).then(res => {
+			window.lang_manifest = res;
+		}));
+	}
 	await Promise.all(promises);
 	console.assert(libpluto.luaL_dofile(L, "engine-web/api.pluto") == libpluto.LUA_OK);
 	const coro = libpluto.lua_newthread(L);
 	console.assert(libpluto.luaL_loadfile(coro, `game/${window.game_meta.entrypoint}`) == libpluto.LUA_OK);
-	let last_sprite_id = 0;
+	let last_drawable_id = 0;
 	const tick = function()
 	{
 		let nargs = 0;
@@ -79,56 +121,94 @@ window.start_game = async function()
 				{
 					const img = document.createElement("img");
 					img.src = libpluto.lua_tostring(coro, -1);
-					img.id = `sprite-${++last_sprite_id}`;
-					img.className = "sprite";
+					img.id = `drawable-${++last_drawable_id}`;
+					img.className = "drawable";
 					document.querySelector("body").appendChild(img);
 
-					if (last_sprite_id == 1)
+					if (last_drawable_id == 1)
 					{
 						document.getElementById("loading-text").style.display = "none";
 					}
 
 					libpluto.lua_pop(coro, nres);
-					libpluto.lua_pushinteger(coro, BigInt(last_sprite_id));
+					libpluto.lua_pushinteger(coro, BigInt(last_drawable_id));
 					nargs = 1;
 				}
 				break;
 
-			case "sprite_move":
+			case "text_measure":
 				{
-					const img = document.getElementById(`sprite-${libpluto.lua_tointeger(coro, -3)}`);
-					let x = img.style.left ? parseInt(img.style.left.substr(0, img.style.left.length - 2)) : 0;
-					let y = img.style.top ? parseInt(img.style.top.substr(0, img.style.top.length - 2)) : 0;
-					img.style.left = (x + Number(libpluto.lua_tonumber(coro, -2))) + "px";
-					img.style.top = (y + Number(libpluto.lua_tonumber(coro, -1))) + "px";
+					const key = libpluto.lua_tostring(coro, -1);
+					const [width, height] = window.lang_manifest[key];
+					libpluto.lua_pop(coro, nres);
+					libpluto.lua_pushinteger(coro, BigInt(width));
+					libpluto.lua_pushinteger(coro, BigInt(height));
+					nargs = 2;
+				}
+				break;
+
+			case "new_text":
+				{
+					const key = libpluto.lua_tostring(coro, -3);
+					const colour = libpluto.lua_tostring(coro, -2);
+					const scale = libpluto.lua_tostring(coro, -1);
+
+					const img = document.createElement("img");
+					img.src = `generated/${window.game_lang}/${window.lang_manifest[key][2]}.png`;
+					img.id = `drawable-${++last_drawable_id}`;
+					img.className = "drawable text";
+					img.style.filter = makeColourFilter(colour);
+					img.style.zoom = scale;
+					document.querySelector("body").appendChild(img);
+
+					if (last_drawable_id == 1)
+					{
+						document.getElementById("loading-text").style.display = "none";
+					}
+
+					libpluto.lua_pop(coro, nres);
+					libpluto.lua_pushinteger(coro, BigInt(last_drawable_id));
+					nargs = 1;
+				}
+				break;
+
+			case "drawable_move":
+				{
+					const img = document.getElementById(`drawable-${libpluto.lua_tointeger(coro, -3)}`);
+					const x = img.style.left ? parseInt(img.style.left.substr(0, img.style.left.length - 2)) : 0;
+					const y = img.style.top ? parseInt(img.style.top.substr(0, img.style.top.length - 2)) : 0;
+					const zoom = img.style.zoom || 1;
+					img.style.left = (x + Number(libpluto.lua_tonumber(coro, -2)) / zoom) + "px";
+					img.style.top = (y + Number(libpluto.lua_tonumber(coro, -1)) / zoom) + "px";
 
 					libpluto.lua_pop(coro, nres);
 					nargs = 0;
 				}
 				break;
 
-			case "sprite_move_to":
+			case "drawable_move_to":
 				{
-					const img = document.getElementById(`sprite-${libpluto.lua_tointeger(coro, -3)}`);
-					img.style.left = Number(libpluto.lua_tonumber(coro, -2)) + "px";
-					img.style.top = Number(libpluto.lua_tonumber(coro, -1)) + "px";
+					const img = document.getElementById(`drawable-${libpluto.lua_tointeger(coro, -3)}`);
+					const zoom = img.style.zoom || 1;
+					img.style.left = Number(libpluto.lua_tonumber(coro, -2)) / zoom + "px";
+					img.style.top = Number(libpluto.lua_tonumber(coro, -1)) / zoom + "px";
 					libpluto.lua_pop(coro, nres);
 					nargs = 0;
 				}
 				break
 
-			case "sprite_set_z":
+			case "drawable_set_z":
 				{
-					const img = document.getElementById(`sprite-${libpluto.lua_tointeger(coro, -2)}`);
+					const img = document.getElementById(`drawable-${libpluto.lua_tointeger(coro, -2)}`);
 					img.style.zIndex = libpluto.lua_tointeger(coro, -1);
 					libpluto.lua_pop(coro, nres);
 					nargs = 0;
 				}
 				break;
 
-			case "delete_sprite":
+			case "delete_drawable":
 				{
-					const img = document.getElementById(`sprite-${libpluto.lua_tointeger(coro, -1)}`);
+					const img = document.getElementById(`drawable-${libpluto.lua_tointeger(coro, -1)}`);
 					img.parentNode.removeChild(img);
 					libpluto.lua_pop(coro, nres);
 					nargs = 0;

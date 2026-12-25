@@ -1,0 +1,4 @@
+io.contents("in.cat.txt")
+|> require"pluto:cat".decode|"flatwithorder"|
+|> require"pluto:json".encode
+|> |cont| -> io.contents("out.json", cont)

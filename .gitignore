@@ -3,3 +3,5 @@ web-build/
 
 int/
 *.exe
+
+.generated/
