@@ -148,6 +148,30 @@ static lua_Number get_input_value(const std::string& name)
 static RasterFont simple8_custom;
 static std::unordered_map<std::string, std::string> strings;
 
+static std::string best_language_match(const std::vector<std::string>& haystack, const std::string& needle)
+{
+	// Direct match (e.g., en -> en)
+	if (std::find(haystack.begin(), haystack.end(), needle) != haystack.end())
+	{
+		return needle;
+	}
+
+	// Match base language (e.g., en-GB -> en)
+	if (const auto base = needle.substr(0, 2); std::find(haystack.begin(), haystack.end(), base) != haystack.end())
+	{
+		return base;
+	}
+
+	// Try for "en"
+	if (needle != "en" && std::find(haystack.begin(), haystack.end(), "en") != haystack.end())
+	{
+		return "en";
+	}
+
+	// I give up
+	return haystack.at(0);
+}
+
 static Window w;
 
 int entry(std::vector<std::string>&& args, bool)
@@ -331,7 +355,22 @@ int entry(std::vector<std::string>&& args, bool)
 	}
 	if (auto pjStringsFolder = jMeta.find("strings_folder"))
 	{
-		FileReader fr(std::filesystem::path(pjStringsFolder->asStr().value) / "en.cat.txt");
+		std::vector<std::string> options;
+		for (const auto& e : std::filesystem::directory_iterator(pjStringsFolder->asStr().value))
+		{
+			const auto name = string::fixType(e.path().filename().u8string());
+			if (name.ends_with(".cat.txt"))
+			{
+				options.emplace_back(name.substr(0, name.size() - 8));
+			}
+		}
+
+		wchar_t locale_name[LOCALE_NAME_MAX_LENGTH] = { 0 };
+		GetUserDefaultLocaleName(locale_name, LOCALE_NAME_MAX_LENGTH);
+
+		const std::string lang = best_language_match(options, unicode::utf16_to_utf8(std::wstring(locale_name)));
+
+		FileReader fr(std::filesystem::path(pjStringsFolder->asStr().value) / (lang + ".cat.txt"));
 		if (auto root = cat::parse(fr))
 		{
 			for (auto& e : root->children)

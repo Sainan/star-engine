@@ -1,0 +1,2 @@
+move: Use WASD ou <LSTICK> para se mover.
+eat: Pressione E ou <ACT_DOWN> para comer a maca.

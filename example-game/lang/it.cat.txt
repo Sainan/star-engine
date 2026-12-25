@@ -1,0 +1,2 @@
+move: Usa WASD o <LSTICK> per muoverti.
+eat: Premi E o <ACT_DOWN> per mangiare la mela.
