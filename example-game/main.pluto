@@ -8,6 +8,21 @@ local function is_box_touching_box(x1, y1, w1, h1, x2, y2, w2, h2)
 	return x1 + w1 >= x2 and x2 + w2 >= x1 and y1 + h1 >= y2 and y2 + h2 >= y1
 end
 
+local width, height = viewport_size()
+local tutorial_state = 0
+local tutorial_drawable_id
+do
+	local text_width, text_height = text_measure("move")
+	tutorial_drawable_id = new_text("move", 0xFFFFFF, 2)
+	drawable_move_to(tutorial_drawable_id, (width - text_width * 2) // 2, (height - text_height * 2) // 2)
+end
+
+local function reposition_apple()
+	apple_x = math.random(0, width - 32)
+	apple_y = math.random(0, height - 32)
+	drawable_move_to(apple, apple_x, apple_y)
+end
+
 local t = os.millis()
 repeat
 	local t2 = os.millis()
@@ -24,7 +39,7 @@ repeat
 	end
 	goo_x += move_x * 200 * td
 	goo_y += move_y * 200 * td
-	local width, height = viewport_size()
+	width, height = viewport_size()
 	if goo_x < 0 then
 		goo_x += width
 	elseif goo_x + 32 > width then
@@ -37,10 +52,33 @@ repeat
 	end
 	drawable_move_to(goo, goo_x, goo_y)
 
-	if apple_x >= width or apple_y >= height or (get_input_value("eat") > 0.5 and is_box_touching_box(goo_x, goo_y, 32, 32, apple_x, apple_y, 32, 32)) then
-		apple_x = math.random(0, width - 32)
-		apple_y = math.random(0, height - 32)
-		drawable_move_to(apple, apple_x, apple_y)
+	if tutorial_state == 0 and (move_x ~= 0 or move_y ~= 0) then
+		tutorial_state = 1
+		delete_drawable(tutorial_drawable_id)
+	end
+
+	if apple_x >= width or apple_y >= height then
+		reposition_apple()
+	end
+	if is_box_touching_box(goo_x, goo_y, 32, 32, apple_x, apple_y, 32, 32) then
+		if tutorial_state == 1 then
+			tutorial_state = 2
+			local text_width, text_height = text_measure("eat")
+			tutorial_drawable_id = new_text("eat", 0xFFFFFF, 2)
+			drawable_move_to(tutorial_drawable_id, (width - text_width * 2) // 2, (height - text_height * 2) // 2)
+		end
+		if get_input_value("eat") > 0.5 then
+			if tutorial_state == 2 then
+				tutorial_state = 3
+				delete_drawable(tutorial_drawable_id)
+			end
+			reposition_apple()
+		end
+	else
+		if tutorial_state == 2 then
+			tutorial_state = 1
+			delete_drawable(tutorial_drawable_id)
+		end
 	end
 
 	t = t2

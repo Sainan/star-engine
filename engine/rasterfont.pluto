@@ -1,0 +1,162 @@
+local base64 = require "pluto:base64"
+local crypto = require "pluto:crypto"
+
+local function u64_dyn_bias(byte_length)
+	local bias = 0
+	while byte_length > 1 do
+		byte_length = byte_length - 1
+		bias = (bias + 1) << 7
+	end
+	return bias
+end
+
+local function unpack_u64_dyn_bp(str, i)
+	i = i or 1
+	local first_byte = str:byte(i)
+
+	local prefix_bits = 0
+	while prefix_bits < 8 and (first_byte & (0x80 >> prefix_bits)) ~= 0 do
+		prefix_bits = prefix_bits + 1
+	end
+
+	local byte_length = prefix_bits + 1
+	local first_byte_value_bits = byte_length < 8 and (8 - byte_length) or 0
+
+	local v = 0
+	for idx = 1, byte_length - 1 do
+		local b = str:byte(i + idx)
+		v = v | (b << ((idx - 1) * 8))
+	end
+	v = v << first_byte_value_bits
+	local value_mask = first_byte_value_bits == 0 and 0 or ((1 << first_byte_value_bits) - 1)
+	v = v | (first_byte & value_mask)
+
+	local bias = u64_dyn_bias(byte_length)
+	assert(not math.ult(0xffffffffffffffff - bias, v))
+
+	return v + bias, i + byte_length
+end
+
+local function png_chunk(kind, data)
+	local body = kind .. data
+	return ">I4":pack(#data) .. body .. ">I4":pack(crypto.crc32(body))
+end
+
+local function png_write(channels, width, height, pixels, compression_level = 6)
+	assert(channels == 3 or channels == 4, "channels must be 3 or 4")
+
+	local lineBytes = width * channels
+	assert((lineBytes + 1) * height <= 0x7FFFFFFF, "image too large")
+	assert(#pixels >= lineBytes * height, "pixel buffer too small")
+
+	local rows = {}
+	for y = 0, height - 1 do
+		local start = y * lineBytes
+		rows[y + 1] = "\0" .. pixels:sub(start + 1, start + lineBytes) -- filter type 0 (None)
+	end
+	local compressed = crypto.compress(table.concat(rows), "zlib", compression_level)
+	assert(#compressed <= 0x7FFFFFFF, "compressed image too large for a PNG chunk")
+
+	-- bit depth, color type, compression, filter, interlace
+	local ihdr = ">I4I4BBBBB":pack(width, height, 8, channels == 4 ? 6 : 2, 0, 0, 0)
+
+	return "\x89PNG\r\n\x1a\n"
+		.. png_chunk("IHDR", ihdr)
+		.. png_chunk("IDAT", compressed)
+		.. png_chunk("IEND", "")
+end
+
+local class ACanvas
+	function __construct(public width, public height)
+		self.pixels = {}
+		for i = 1, width * height do
+			self.pixels[i] = 0
+		end
+	end
+
+	function set(x, y, colour)
+		--assert(x < self.width)
+		--assert(y < self.height)
+		self.pixels[1 + x + (y * self.width)] = colour
+	end
+
+	function getPixelData()
+		return self.pixels:map(|colour| -> ">I4":pack(colour)):concat("")
+	end
+end
+
+local function boolvector_get(bv, i)
+	return ((bv:byte(1 + (i >> 3)) >> (i & 7)) & 1) != 0
+end
+
+local class RasterFont
+	function __construct(bin)
+		local i = 1
+		local version
+		version, self.baseline_glyph_height, i = "I1I1":unpack(bin)
+		assert(version == 0)
+		self.glyphs = {}
+		while i < #bin do
+			local codepoint
+			codepoint, i = unpack_u64_dyn_bp(bin, i)
+			local g = {}
+			g.width, g.height, g.y_offset, i = "I1I1i1":unpack(bin, i)
+			local num_pixels = g.width * g.height
+			local num_pixel_bytes = (num_pixels + 7) >> 3
+			g.pixels = bin:span(i, num_pixel_bytes)
+			i += num_pixel_bytes
+			self.glyphs[codepoint] = g
+		end
+	end
+
+	function measure(str)
+		local width = 0
+		local height = 0
+		for i, codepoint in utf8.codes(str) do
+			if i != 1 then
+				width += 1
+			end
+			local g = self.glyphs[codepoint] ?? self.glyphs[0x2B1A] ?? self.glyphs[63]
+			width += g.width
+			if g.height + g.y_offset > height then
+				height = g.height + g.y_offset
+			end
+		end
+		return width, height
+	end
+
+	-- This function is fine on PC but somehow abysmally slow via WASM.
+	function createTextPng(str, scale = 1, colour = 0x000000FF)
+		local t = os.millis()
+		local width, height = self:measure(str)
+		local c = new ACanvas(width * scale, height * scale)
+		local text_x = 0
+		for utf8.codes(str) as codepoint do
+			local g = self.glyphs[codepoint] ?? self.glyphs[0x2B1A] ?? self.glyphs[63]
+			local i = 0
+			for glyph_y = 0, g.height - 1 do
+				for glyph_x = 0, g.width - 1 do
+					if boolvector_get(g.pixels, i) then
+						local x_base = (text_x + glyph_x) * scale
+						local y_base = (glyph_y + g.y_offset) * scale
+						for y_add = 0, scale - 1 do
+							for x_add = 0, scale - 1 do
+								c:set(x_base + x_add, y_base + y_add, colour)
+							end
+						end
+					end
+					++i
+				end
+			end
+			text_x += (g.width + 1)
+		end
+		return png_write(4, c.width, c.height, c:getPixelData())
+	end
+
+	function createTextUri(str, scale = 1, colour = 0x000000FF)
+		return "data:image/png;base64,"..base64.encode(self:createTextPng(str, scale, colour))
+	end
+end
+
+export simple5 = new RasterFont(base64.decode("AAVBAwUA6ltCAwUA6zpDAwUAT3JEAwUAaztFAwUAz3NGAwUAzxNHAwUAT3tIAwUA7VtJAwUAl3RKAwUAJ3tLAwUA7VpMAwUASXJNBQUAcdcYAU4FBQBx1hwBTwMFAG97UAMFAO8TUQQFAJ95DFIDBQDvWlMDBQDPeVQDBQCXJFUDBQBte1YDBQBtK1cFBQC11qoAWAMFAK1aWQMFAK0kWgMFAKdyYQMFAOd7YgMFAMl7YwMEAU8OZAMFAOR7ZQMFAO9zZgMFANQlZwMFAO45aAMFAMlaaQEFAB1qAgUAqgFrAwUA6VpsAgUAVQJtBQQBq8YILgEBBAFuAwQBawtvAwQBagUwAwUAb3twAwQB6wIxAgUArgJxAwQBqwkyAwUA53NyAwQBawIzAwUA53lzAwUAjjg0AwUA7Ul0AwUAukQ1AwUAz3l1AwQBbQ82AwUAz3t2AwQBbQU3AwUAJ0l3BQQBtVYFOAMFAO97eAMDAlUBOQMFAO9JeQMEAa0CegMFAKNiIAMBAAAsAgIEBjoBBAEJOwIFAYIBPwIFABsBmqoGBQAVEAEV3fsFBwf/CIrr7qMgACEBBQAXKwMFANAFLQMFAMABKgMDAVUBLwMFAKQSXAMFAIlIXwMBBAc9AwUAOA5bAgUAVwNdAgUAqwMnAQUAAw"))
+export simple8 = new RasterFont(base64.decode("AAhBBwgACApF5BMFg0IFCAAvxhdjfEMFCAA+hBBC8EQFCAAvxhhjfEUFCAA/hBdC+EYFCAA/hBdCCEcFCAA+hB5jdEgFCAAxxh9jjEkFCACfEEII+UoFCAAfQghhdEsFCAAxppNijEwFCAAhhBBC+E0HCADBcTUZDAaDTgYIAOFYpnEYhk8FCAAuxhhjdFAECACXeRERUQUIAC7GGGOyUgQIAJd5mZlTBAgAHmGIeFQFCACfEEIIIVUFCAAxxhhjdKbBCAgAPyAgICAgIH9WBwgAwaBIJKJQEFcLCAAhDKGIRCQlqlAFEajBCAgAAH9AQH9AQH9YBQgAMSqiYoxZBQgAMUZFCCFaBggAPwghhBD8YQUFAwa5ZAGywAgIAFBQAj4REAgEYgQIABFxmXljBAUDHhEOZAUIAAghl1KyZQQFA5YXDmYECAAsciIit8AICAAHAEdAQCAQD2cEBgOWjmhoBAgAEXGZmbnACAgAf0AgEAgUIkFpAQcBfWoCCAGiamsEBwGRNZUJbAEHAX9tBQUDq8YYAZ7BCAgAf0AgEAoECBAuAQEHAW4DBQNrW28EBQOWmQYwBQgALuY6Y3RwBAcDl5kXATEDCAA8SZJxBAcDnpmOCDIFCAAOQhdCcHIEBQM9EQEzBAgAh3iIeHMDBQOOODQFCACYyvghhHQDBgK6JAI1BQgAP4QHYXR1BAUDmZkGNgUIAD6EF2N0dgUFAzFGRQA3BQgAH0KECCF3BwUDyWRSRQE4BQgALkYXY3R4AwUDrVo5BQgALkYPYXR5AwUDbRV6BAUDjyQPkMEICABQUAAKCgoKESADAQcALAICBwY6AQQECTsCBQSCAT8FCAAuQkQIIJqqCQgAqgIACgAoAKAq3fsFCwv+IIADIujit997jzv4gAIIACEBCAC/KwUFAYR8QgAtBQEDH5rBCAYAIFAkChEgKgUFAVERFQGfwQgHAX8AAH8AAH8vBQgAECJCRAhcBQgAIQhCEIRfBQEHHygDCABUkogpAwgAEUkqWwMIAE+S5K3BCAgAf0FBQUFBQX9dAwgAJ0nyJwEIAAYmBwgAhkTCkIxF3EAICQA8QpmhuaVZAnyiwAgIAH8gFAwEBAIBocAGBQMf5AgBpMAHCAAgCEORQCAQo8AFBQOImEIApsAICAAIf0FAQCAQCKXABAUDckUCqMAICAB/CAgICAgIf6fABgUDH0EQH6rACAgAEH8QGBQSEQipwAYFA8jHKAmzwQgIAAcAQEBAIBAPq8AICAAEf0RERERCMazACAgAUFACHxISEgmtwAgIAAg+CH8ICAgIrsAICABQUAIHAgcCAq/ACAgAAn5CQUAgEAiwwAgIAFBQAh4REAgEscAICAACfiIhIBAIBLPACAgAf0BAQEBAQH+0wAgIAFBQAA8ICAgPtcAHCAASyU8ikSAItsAICABQUAofCgoIBLjACAgAUFAHICcgEA+6wAgIAFBQAB8IBAoRu8AICAACf0IiEgICfrzACAgAUFACHxIKAh69wAgIAEFBQUBAIBAPvsAICABQUAEhISAQD7/ACAgAAn5CSVAgUAiAwQgIAFBQAg4JCgQKgcEICAB/CH8ICAgEAoLBCQgAoEB9IPCBAAEBhMEICABFRUVAQCAQD4XBCAgAUFAFJSUgEA+DwQYFA0UFQQ+GwQgIAD4AfwgICAgEh8EJCACgQH0g8IEAAQGIwQUIACGMkkIIicEGCABpOhRJEASKwQgIAAgIfwgICAQCi8EICAAAAD4AAH8AAIzBCAgAf0BARCgQKESNwQgIAAh/IBAIHCpJjsEHCAAgEASCIAgCj8EICAAUFBQUFBQiQZHBCAgAIFAgCgoKChGSwQcIAIFA6BMIBH6TwQgIAFBQAREPAQEflMEICAAgUCEJBwEBH5XBCAgAf0BAQCAQCASWwQgIAFBQAA8ICAQCl8EICAAgUCAPCAgEApjBBwQCBEUEBJnBCAYAUFAEChEgm8EICAAICH8IKkkICJzBCAgAUFAEBB8EFRWdwQgIAECgRAQfBBUVoMEICAAICAQEEiJ/QKHBCAgAQEBEKBAoRAOiwQgIAD4IfwgICAh4pMEICAACf0IiEgICAqPBBQgAAIDwUgmlwQUEBIeQB6fBBAUDR0cHqcEICAA+AH9AQCAQCKrBBQgAKaWUEBGrwQgIABQUFBQUVFIxrMEICAABAQFBIREJB6/BCAgAf0FBQEAgEAiywQgIAH9Af0BAIBAIvMEHAQM/u8EGAgMMAw"))

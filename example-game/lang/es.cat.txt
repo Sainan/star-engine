@@ -1,0 +1,2 @@
+move: Usa WASD o <LSTICK> para moverte.
+eat: Presiona E o <ACT_DOWN> para comer la manzana.

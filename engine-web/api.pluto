@@ -1,8 +1,4 @@
---local rasterfont = require "engine-web.rasterfont"
-
-
 yield = coroutine.yield
-
 
 function viewport_size()
 	return yield("viewport_size")
@@ -12,26 +8,29 @@ function new_sprite(path)
 	return yield("new_sprite", "game/"..path)
 end
 
---[[function new_text(font, str, scale = 1, colour = 0x000000FF)
-	return yield("new_sprite", (font == "simple8" ? rasterfont.simple8 : rasterfont.simple5):createTextUri(str, scale, colour))
-end]]
+function text_measure(key)
+	return yield("text_measure", key)
+end
+
+function new_text(key, colour, scale)
+	return yield("new_text", key, colour, scale)
+end
 
 function drawable_move(id, xd, yd)
-	yield("sprite_move", id, xd, yd)
+	yield("drawable_move", id, xd, yd)
 end
 
 function drawable_move_to(id, x, y)
-	yield("sprite_move_to", id, x, y)
+	yield("drawable_move_to", id, x, y)
 end
 
 function drawable_set_z(id, z)
-	yield("sprite_set_z", id, z)
+	yield("drawable_set_z", id, z)
 end
 
 function delete_drawable(id)
-	yield("delete_sprite", id)
+	yield("delete_drawable", id)
 end
-
 
 function get_input_value(name)
 	return yield("get_input_value", name)
