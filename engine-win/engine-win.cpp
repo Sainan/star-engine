@@ -33,7 +33,7 @@ struct Drawable
 	const lua_Integer id;
 	lua_Number x = 0;
 	lua_Number y = 0;
-	uint32_t z = 0;
+	int32_t z = 0;
 	const Type type;
 
 	Drawable(Type type) noexcept
@@ -254,7 +254,7 @@ int entry(std::vector<std::string>&& args, bool)
 	{
 		if (auto d = drawable_by_id(luaL_checkinteger(L, 1)))
 		{
-			const uint32_t z = luaL_checkinteger(L, 2);
+			const int32_t z = luaL_checkinteger(L, 2);
 			if (z != d->z)
 			{
 				d->z = z;
