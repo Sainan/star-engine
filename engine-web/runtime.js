@@ -13,13 +13,6 @@ async function fetch_to_emscripten(path)
 	libpluto.mod.FS.close(stream);
 }
 
-function json_parse_without_erroring_for_stupid_reasons(text)
-{
-	text = text.replace(/("(?:\\.|[^"\\])*")|\/\/.*|\/\*[\s\S]*?\*\//g, (match, string) => string ?? " "); // Remove comments
-	text = text.replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (match, string) => string ?? ""); // Remove trailing commas
-	return JSON.parse(text);
-}
-
 function best_language_match(haystack, needle)
 {
 	// Direct match (e.g., en -> en)
@@ -56,7 +49,7 @@ function makeColourFilter(colour)
 
 window.start_game = async function()
 {
-	window.game_meta = json_parse_without_erroring_for_stupid_reasons(await (await fetch("game/meta.json")).text());
+	window.game_meta = await (await fetch("game/meta.json")).json();
 	if (window.game_meta.name) {
 		document.querySelector("title").textContent = window.game_meta.name;
 	}
