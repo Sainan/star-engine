@@ -1,17 +1,4 @@
-const libpluto = window.libplutoWrapper(await window.libpluto());
-libpluto.mod.FS.mkdir("engine-web");
-libpluto.mod.FS.mkdir("game");
-const tmpint = libpluto.malloc(4);
-let L;
-let interval;
-
-async function fetch_to_emscripten(path)
-{
-	const data = new Uint8Array(await fetch(path).then(res => res.arrayBuffer()));
-	const stream = libpluto.mod.FS.open(path, "w+");
-	libpluto.mod.FS.write(stream, data, 0, data.length, 0);
-	libpluto.mod.FS.close(stream);
-}
+let libpluto, tmpint, L, interval;
 
 function best_language_match(haystack, needle)
 {
@@ -49,31 +36,60 @@ function makeColourFilter(colour)
 
 window.start_game = async function()
 {
-	window.game_meta = await (await fetch("game/meta.json")).json();
-	window.game_meta.entrypoint ??= "main.pluto";
-	window.game_meta.initial_scripts ??= [];
-	window.game_meta.input ??= {};
+	const promises = [];
+	const files = {};
+	if (!libpluto)
+	{
+		promises.push(window.libpluto().then(function(lib)
+		{
+			libpluto = window.libplutoWrapper(lib);
+			libpluto.mod.FS.mkdir("engine-web");
+			libpluto.mod.FS.mkdir("game");
+			tmpint = libpluto.malloc(4);
+		}));
+	}
+	promises.push(fetch("game/meta.json").then(res => res.json()).then(function(res)
+	{
+		window.game_meta = res;
+		window.game_meta.entrypoint ??= "main.pluto";
+		window.game_meta.initial_scripts ??= [];
+		window.game_meta.input ??= {};
+
+		if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint))
+		{
+			window.game_meta.initial_scripts.push(window.game_meta.entrypoint);
+		}
+		for (const name of window.game_meta.initial_scripts)
+		{
+			promises.push(fetch(`game/${name}`).then(res => res.arrayBuffer()).then(function(ab)
+			{
+				files[`game/${name}`] = new Uint8Array(ab);
+			}));
+		}
+
+		if (window.game_meta.lang_options)
+		{
+			window.game_lang = best_language_match(window.game_meta.lang_options, navigator.language);
+			promises.push(fetch(`generated/${window.game_lang}.json`).then(res => res.json()).then(function(res)
+			{
+				window.lang_manifest = res;
+			}));
+		}
+	}));
+	promises.push(fetch("engine-web/api.pluto").then(res => res.arrayBuffer()).then(function(ab)
+	{
+		files["engine-web/api.pluto"] = new Uint8Array(ab);
+	}));
+	await Promise.all(promises);
 
 	L = libpluto.luaL_newstate();
 	libpluto.luaL_openlibs(L);
-	const promises = [
-		fetch_to_emscripten("engine-web/api.pluto"),
-	];
-	if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint))
+	for (const [path, data] of Object.entries(files))
 	{
-		window.game_meta.initial_scripts.push(window.game_meta.entrypoint);
+		const stream = libpluto.mod.FS.open(path, "w+");
+		libpluto.mod.FS.write(stream, data, 0, data.length, 0);
+		libpluto.mod.FS.close(stream);
 	}
-	window.game_meta.initial_scripts.forEach(name => {
-		promises.push(fetch_to_emscripten(`game/${name}`));
-	});
-	if (window.game_meta.lang_options)
-	{
-		window.game_lang = best_language_match(window.game_meta.lang_options, navigator.language);
-		promises.push(fetch(`generated/${window.game_lang}.json`).then(res => res.json()).then(res => {
-			window.lang_manifest = res;
-		}));
-	}
-	await Promise.all(promises);
 	console.assert(libpluto.luaL_dofile(L, "engine-web/api.pluto") == libpluto.LUA_OK);
 	const coro = libpluto.lua_newthread(L);
 	console.assert(libpluto.luaL_loadfile(coro, `game/${window.game_meta.entrypoint}`) == libpluto.LUA_OK);
