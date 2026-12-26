@@ -275,6 +275,7 @@ int entry(std::vector<std::string>&& args, bool)
 			if ((*it)->id == id)
 			{
 				drawables.erase(it);
+				need_redraw = true;
 				break;
 			}
 		}
