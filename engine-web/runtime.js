@@ -55,13 +55,15 @@ window.start_game = async function()
 		window.game_meta.initial_scripts ??= [];
 		window.game_meta.input ??= {};
 
+		const nested = [];
+
 		if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint))
 		{
 			window.game_meta.initial_scripts.push(window.game_meta.entrypoint);
 		}
 		for (const name of window.game_meta.initial_scripts)
 		{
-			promises.push(fetch(`game/${name}`).then(res => res.arrayBuffer()).then(function(ab)
+			nested.push(fetch(`game/${name}${window.star_dev ? `?${new Date().getTime()}` : ""}`).then(res => res.arrayBuffer()).then(function(ab)
 			{
 				files[`game/${name}`] = new Uint8Array(ab);
 			}));
@@ -70,13 +72,15 @@ window.start_game = async function()
 		if (window.game_meta.lang_options)
 		{
 			window.game_lang = best_language_match(window.game_meta.lang_options, navigator.language);
-			promises.push(fetch(`generated/${window.game_lang}.json`).then(res => res.json()).then(function(res)
+			nested.push(fetch(`generated/${window.game_lang}.json`).then(res => res.json()).then(function(res)
 			{
 				window.lang_manifest = res;
 			}));
 		}
+
+		return Promise.all(nested);
 	}));
-	promises.push(fetch("engine-web/api.pluto").then(res => res.arrayBuffer()).then(function(ab)
+	promises.push(fetch(`engine-web/api.pluto${window.star_dev ? `?${new Date().getTime()}` : ""}`).then(res => res.arrayBuffer()).then(function(ab)
 	{
 		files["engine-web/api.pluto"] = new Uint8Array(ab);
 	}));
@@ -200,7 +204,7 @@ window.start_game = async function()
 					libpluto.lua_pop(coro, nres);
 					nargs = 0;
 				}
-				break
+				break;
 
 			case "drawable_set_z":
 				{
