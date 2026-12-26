@@ -40,7 +40,7 @@ Then, with the following scripts, we can invoke star with `npm run dev`, etc.
 This file is required for game metadata, although all fields in it are optional:
 
 - `name`
-- `loading_text` (only used by the web frontend and only in the build/not in dev)
+- `loading_text` (only used by the web frontend)
 - `initial_scripts` — Pluto scripts loaded into the environment (defaults to \[entrypoint\])
 - `entrypoint` — the Pluto script that will be invoked to start the game (defaults to main.pluto)
 - `input` — an object with input names as keys and typed objects as values

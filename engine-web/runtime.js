@@ -50,9 +50,6 @@ function makeColourFilter(colour)
 window.start_game = async function()
 {
 	window.game_meta = await (await fetch("game/meta.json")).json();
-	if (window.game_meta.name) {
-		document.querySelector("title").textContent = window.game_meta.name;
-	}
 	window.game_meta.entrypoint ??= "main.pluto";
 	window.game_meta.initial_scripts ??= [];
 	window.game_meta.input ??= {};

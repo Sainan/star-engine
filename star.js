@@ -67,6 +67,21 @@ const convertStringsForWeb = async (game_meta) => {
 			await fs.promises.writeFile(`.generated/${lang}.json`, JSON.stringify(lang_manifest));
 		}
 	}
+
+	// Already applied to html, no need to waste bytes in meta.json for web build
+	delete game_meta.name;
+	delete game_meta.loading_text;
+};
+
+const getHtml = (game_meta) => {
+	let html = fs.readFileSync(path.join(__dirname, "engine-web/index.html"), "utf-8");
+	if (game_meta.name) {
+		html = html.split("<title>Star Engine Web Frontend</title>").join(`<title>${game_meta.name}</title>`);
+	}
+	if (game_meta.loading_text) {
+		html = html.split("Loading...").join(game_meta.loading_text);
+	}
+	return html;
 };
 
 if (process.argv[2] == "dev") {
@@ -100,7 +115,10 @@ if (process.argv[2] == "dev") {
 		const app = express();
 
 		app.get("/", (req, res) => {
-			res.end(fs.readFileSync(path.join(__dirname, "engine-web/index.html"), "utf-8").split("star_dev=false").join("star_dev=true"));
+			const game_meta = json_parse_without_erroring_for_stupid_reasons(fs.readFileSync("meta.json", "utf-8"));
+			let html = getHtml(game_meta);
+			html = html.split("star_dev=false").join("star_dev=true");
+			res.end(html);
 		});
 
 		app.get("/engine-web/:file", (req, res) => {
@@ -190,15 +208,7 @@ if (process.argv[2] == "dev") {
 			fs.copyFileSync(path.join(__dirname, "engine-win/engine-win.exe"), build + "/engine-win.exe");
 		} else {
 			fs.mkdirSync(build + "/engine-web", { recursive: true });
-			let html = fs.readFileSync(path.join(__dirname, "engine-web/index.html"), "utf-8");
-			//html = html.split("game_release=false").join("game_release=true");
-			if (game_meta.name) {
-				html = html.split("<title>Star Engine Web Frontend</title>").join(`<title>${game_meta.name}</title>`);
-			}
-			if (game_meta.loading_text) {
-				html = html.split("Loading...").join(game_meta.loading_text);
-			}
-			fs.writeFileSync(build + "/index.html", html);
+			fs.writeFileSync(build + "/index.html", getHtml(game_meta));
 			compilePluto(path.join(__dirname, "engine-web/api.pluto"), build + "/engine-web/api.pluto");
 			fs.copyFileSync(path.join(__dirname, "engine-web/input.js"), build + "/engine-web/input.js");
 			fs.copyFileSync(path.join(__dirname, "engine-web/runtime.js"), build + "/engine-web/runtime.js");
