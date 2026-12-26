@@ -67,7 +67,6 @@ window.start_game = async function()
 	L = libpluto.luaL_newstate();
 	libpluto.luaL_openlibs(L);
 	const promises = [
-		//fetch_to_emscripten("engine-web/rasterfont.pluto"),
 		fetch_to_emscripten("engine-web/api.pluto"),
 	];
 	if (!window.game_meta.initial_scripts.includes(window.game_meta.entrypoint))
