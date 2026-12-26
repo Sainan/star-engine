@@ -1,4 +1,4 @@
-/* This file was created by Claude. I only added the comment you're reading now. */ 
+/* This file was translated from rasterfont.pluto using Claude. */ 
 
 // Port of u64_dyn_bp decoding (calamity-inc/u64-dyn, Unlicense).
 // Returns [value as BigInt, next offset].
