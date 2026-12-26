@@ -229,7 +229,7 @@ window.stop_game = function()
 	//clearInterval(interval);
 	cancelAnimationFrame(interval);
 	libpluto.lua_close(L);
-	document.querySelectorAll(".sprite").forEach(elm => { elm.parentNode.removeChild(elm); });
+	document.querySelectorAll(".drawable").forEach(elm => { elm.parentNode.removeChild(elm); });
 };
 
 await window.start_game();
